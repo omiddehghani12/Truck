@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMICO Fire Truck — 3D Scene & Measurements</title>
+  <!-- Inter Font for clean English typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js and OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #111827;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* استایل برچسب‌های شناور اندازه‌گذاری */
+    .dim-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(17, 24, 39, 0.88);
+      color: #f9fafb;
+      border: 1px solid rgba(250, 204, 21, 0.75);
+      border-radius: 0.5rem;
+      padding: 0.25rem 0.55rem;
+      font-size: 0.75rem;
+      line-height: 1.25;
+      white-space: nowrap;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.2s ease;
+      text-align: center;
+      z-index: 10;
+    }
+    .dim-label strong {
+      color: #facc15;
+      font-weight: 700;
+    }
+    .dim-label.hidden-label {
+      opacity: 0;
+      visibility: hidden;
+    }
+    /* پنل شیشه‌ای کنترل */
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+    .cam-btn {
+      transition: all 0.18s ease;
+    }
+    .cam-btn:hover {
+      background: rgba(250, 204, 21, 0.2);
+      border-color: rgba(250, 204, 21, 0.7);
+      color: #fde047;
+    }
+    .cam-btn.active {
+      background: rgba(250, 204, 21, 0.9);
+      border-color: #facc15;
+      color: #111827;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <!-- Container for 2D floating dimension labels -->
+    <div id="labels-container" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+    <!-- Top-Left Title Card -->
+    <div class="glass-panel absolute top-4 left-4 z-20 rounded-2xl px-4 py-3 text-gray-100 max-w-xs sm:max-w-sm">
+      <div class="flex items-center gap-2.5">
+        <div class="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.9)] shrink-0"></div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight">AMICO Fire Truck — 3D Scene &amp; Measurements</h1>
+      </div>
+      <p class="text-xs text-gray-300 mt-1">
+        True 1:1 meter scale (Length: 10.00 m &times; Width: 2.80 m)
+      </p>
+    </div>
+
+    <!-- Top-Right Controls Hint (hidden on small screens) -->
+    <div class="glass-panel hidden md:block absolute top-4 right-4 z-20 rounded-xl px-3.5 py-2.5 text-xs text-gray-300 space-y-1">
+      <div><span class="text-yellow-300 font-semibold">Rotate:</span> Left-click drag</div>
+      <div><span class="text-yellow-300 font-semibold">Zoom:</span> Scroll wheel / pinch</div>
+      <div><span class="text-yellow-300 font-semibold">Pan:</span> Right-click drag</div>
+    </div>
+
+    <!-- Bottom Camera & Dimension Control Bar -->
+    <div class="glass-panel absolute bottom-4 left-1/2 -translate-x-1/2 z-20 rounded-2xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-center gap-2.5 max-w-[96vw]">
+      <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <button data-view="perspective" class="cam-btn active text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 text-gray-100 cursor-pointer">Perspective</button>
+        <button data-view="top" class="cam-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 text-gray-100 cursor-pointer">Top-Down</button>
+        <button data-view="front" class="cam-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 text-gray-100 cursor-pointer">Front</button>
+        <button data-view="back" class="cam-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 text-gray-100 cursor-pointer">Rear</button>
+        <button data-view="side" class="cam-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/15 bg-white/5 text-gray-100 cursor-pointer">Side</button>
+      </div>
+      <div class="hidden sm:block w-px h-6 bg-white/15"></div>
+      <div class="flex items-center gap-1.5">
+        <button id="toggle-dims" class="text-xs sm:text-sm px-3.5 py-1.5 rounded-xl border border-yellow-400/60 bg-yellow-400/20 text-yellow-200 hover:bg-yellow-400/30 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+          <span id="dim-indicator" class="w-2 h-2 rounded-full bg-yellow-400"></span>
+          <span>Dimensions: ON</span>
+        </button>
+        <button id="reset-view" class="text-xs sm:text-sm px-3 py-1.5 rounded-xl border border-white/20 bg-white/10 text-gray-100 hover:bg-white/20 transition cursor-pointer whitespace-nowrap">
+          Reset View
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // متغیرهای اصلی صحنه
+    let scene, camera, renderer, controls;
+    let dimensionGroup;
+    let dimensionItems = [];
+    let showDimensions = true;
+    let cameraTargetPos = null;
+    let cameraTargetLook = null;
+
+    /**
+     * ساخت تکسچر شن و ماسه (Gravel) با Canvas به صورت رویه‌ای
+     */
+    function createGravelTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // رنگ پایه خاکی/شن روشن
+      ctx.fillStyle = '#c8bfb0';
+      ctx.fillRect(0, 0, size, size);
+
+      // ایجاد سنگ‌ریزه‌های ریز با رنگ‌های متنوع
+      const colors = ['#b4aa9a', '#dcd4c6', '#9e9485', '#e5ded2', '#8f8576', '#c1b6a4'];
+      for (let i = 0; i < 14000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = Math.random() * 2.4 + 0.5;
+        ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(16, 16);
+      return texture;
+    }
+
+    /**
+     * ساخت تکسچر جلوپنجره با نوشته زرد AMICO
+     */
+    function createGrilleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#141414';
+      ctx.fillRect(0, 0, 512, 192);
+
+      // خطوط افقی جلوپنجره
+      ctx.fillStyle = '#252525';
+      for (let y = 18; y < 180; y += 22) {
+        ctx.fillRect(20, y, 472, 10);
+      }
+
+      // نوشته AMICO
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 76px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AMICO', 256, 98);
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    /**
+     * ساخت تکسچر کرکره عقب با خطوط شبرنگ زرد و قرمز مورب
+     */
+    function createRearStripeTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#c81e1e';
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.fillStyle = '#facc15';
+      const stripeW = 46;
+      for (let i = -512; i < 1024; i += stripeW * 2) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + stripeW, 0);
+        ctx.lineTo(i + stripeW - 512, 512);
+        ctx.lineTo(i - 512, 512);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    /**
+     * ساخت تکسچر کرکره آلومینیومی کناری
+     */
+    function createShutterTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#b4b9be';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let y = 0; y < 256; y += 12) {
+        ctx.fillStyle = '#9aa0a6';
+        ctx.fillRect(0, y, 256, 3);
+        ctx.fillStyle = '#d1d5db';
+        ctx.fillRect(0, y + 3, 256, 2);
+      }
+
+      // نوار زرد شبرنگ
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 110, 256, 28);
+      ctx.fillRect(0, 178, 256, 22);
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    /**
+     * ساخت تکسچر ورق آجدار آلومینیومی سقف
+     */
+    function createTreadplateTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#a8aeb5';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = '#cdd2d7';
+      for (let y = 8; y < 256; y += 16) {
+        for (let x = 8; x < 256; x += 16) {
+          ctx.fillRect(x - 3, y - 1, 6, 2);
+          ctx.fillRect(x - 1, y - 3, 2, 6);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 6);
+      return tex;
+    }
+
+    /**
+     * ساخت تکسچر پلاک زرد ایران (نمایشی)
+     */
+    function createPlateTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 0, 32, 64);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 252, 60);
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold 28px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('47  842 | 66', 144, 34);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    /**
+     * راه‌اندازی اولیه صحنه Three.js
+     */
+    function init() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#b8d4ee');
+      scene.fog = new THREE.Fog('#c8dcef', 38, 95);
+
+      camera = new THREE.PerspectiveCamera(
+        45,
+        container.clientWidth / container.clientHeight,
+        0.1,
+        200
+      );
+      camera.position.set(14, 11, 15);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+      controls.minDistance = 4;
+      controls.maxDistance = 55;
+      controls.target.set(0, 1.2, 1.0);
+
+      // لغو انیمیشن دوربین هنگام تعامل دستی کاربر
+      controls.addEventListener('start', () => {
+        cameraTargetPos = null;
+        cameraTargetLook = null;
+      });
+
+      setupLights();
+      buildEnvironment();
+      buildFireTruck();
+      buildCurbsAndProps();
+      buildDimensions();
+      bindUI();
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    /**
+     * نورپردازی روز با سایه نرم
+     */
+    function setupLights() {
+      const hemiLight = new THREE.HemisphereLight(0xf0f7ff, 0x8b7e6b, 0.85);
+      hemiLight.position.set(0, 30, 0);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.25);
+      sunLight.position.set(18, 28, 12);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 75;
+      const d = 22;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+    }
+
+    /**
+     * ساخت زمین شنی و لکه بتن جلوی راست
+     */
+    function buildEnvironment() {
+      const gravelGeo = new THREE.PlaneGeometry(80, 80);
+      const gravelMat = new THREE.MeshStandardMaterial({
+        map: createGravelTexture(),
+        roughness: 0.96,
+        metalness: 0.0
+      });
+      const ground = new THREE.Mesh(gravelGeo, gravelMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // بخش بتنی تیره‌تر سمت راست/جلو کنار جدول
+      const concreteGeo = new THREE.PlaneGeometry(11, 10);
+      const concreteMat = new THREE.MeshStandardMaterial({
+        color: 0xa29c92,
+        roughness: 0.92,
+        metalness: 0.02
+      });
+      const concrete = new THREE.Mesh(concreteGeo, concreteMat);
+      concrete.rotation.x = -Math.PI / 2;
+      concrete.position.set(7.8, 0.01, 6.2);
+      concrete.receiveShadow = true;
+      scene.add(concrete);
+    }
+
+    /**
+     * ساخت کامیون آتش‌نشانی AMICO دقیقاً با طول 10 متر (Z: -5 تا +5) و عرض 2.80 متر (X: -1.4 تا +1.4)
+     */
+    function buildFireTruck() {
+      const truck = new THREE.Group();
+
+      const redPaint = new THREE.MeshStandardMaterial({
+        color: 0xcc1d24,
+        roughness: 0.35,
+        metalness: 0.25
+      });
+      const blackTrim = new THREE.MeshStandardMaterial({
+        color: 0x1e1f22,
+        roughness: 0.65,
+        metalness: 0.15
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x203344,
+        roughness: 0.1,
+        metalness: 0.8,
+        transparent: true,
+        opacity: 0.82
+      });
+      const metalMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd0d6,
+        roughness: 0.4,
+        metalness: 0.75
+      });
+      const yellowMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        roughness: 0.4,
+        metalness: 0.1
+      });
+
+      // --- کابین جلو (Z: +2.6 تا +5.0) ---
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.74, 2.35, 2.38), redPaint);
+      cab.position.set(0, 1.95, 3.8);
+      cab.castShadow = true;
+      cab.receiveShadow = true;
+      truck.add(cab);
+
+      // سپر مشکی جلو (لبه جلو دقیقاً روی Z = +5.0)
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.58, 0.38), blackTrim);
+      bumper.position.set(0, 0.72, 4.81);
+      bumper.castShadow = true;
+      bumper.receiveShadow = true;
+      truck.add(bumper);
+
+      // جلوپنجره AMICO
+      const grille = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.75, 0.68),
+        new THREE.MeshStandardMaterial({ map: createGrilleTexture(), roughness: 0.5 })
+      );
+      grille.position.set(0, 1.48, 5.005);
+      truck.add(grille);
+
+      // پلاک جلو
+      const frontPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.62, 0.15),
+        new THREE.MeshStandardMaterial({ map: createPlateTexture(), roughness: 0.4 })
+      );
+      frontPlate.position.set(0, 0.76, 5.006);
+      truck.add(frontPlate);
+
+      // چراغ‌های جلو
+      const lightMat = new THREE.MeshStandardMaterial({
+        color: 0xfff8dc,
+        emissive: 0xffe8a3,
+        emissiveIntensity: 0.3
+      });
+      const hlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.06), lightMat);
+      hlLeft.position.set(-1.05, 0.78, 4.98);
+      truck.add(hlLeft);
+      const hlRight = hlLeft.clone();
+      hlRight.position.x = 1.05;
+      truck.add(hlRight);
+
+      // شیشه جلو
+      const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 0.92), glassMat);
+      windshield.position.set(0, 2.42, 5.002);
+      truck.add(windshield);
+
+      // شیشه‌های کناری کابین
+      const sideWinGeo = new THREE.PlaneGeometry(1.25, 0.78);
+      const winR = new THREE.Mesh(sideWinGeo, glassMat);
+      winR.rotation.y = Math.PI / 2;
+      winR.position.set(1.375, 2.38, 3.85);
+      truck.add(winR);
+      const winL = winR.clone();
+      winL.rotation.y = -Math.PI / 2;
+      winL.position.x = -1.375;
+      truck.add(winL);
+
+      // آینه‌های بغل قرمز
+      const mirrorGeo = new THREE.BoxGeometry(0.16, 0.62, 0.22);
+      const mirR = new THREE.Mesh(mirrorGeo, redPaint);
+      mirR.position.set(1.52, 2.28, 4.72);
+      truck.add(mirR);
+      const mirL = mirR.clone();
+      mirL.position.x = -1.52;
+      truck.add(mirL);
+
+      // چراغ گردان سقف کابین
+      const lightbarBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.18, 0.36), new THREE.MeshStandardMaterial({
+        color: 0xe11d48,
+        emissive: 0xbe123c,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.92
+      }));
+      lightbarBase.position.set(0, 3.22, 4.15);
+      truck.add(lightbarBase);
+
+      const lightbarMid = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.19, 0.37),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+      );
+      lightbarMid.position.set(0, 3.22, 4.15);
+      truck.add(lightbarMid);
+
+      // بوق‌های بادی دوگانه سقف
+      const hornGeo = new THREE.CylinderGeometry(0.03, 0.07, 0.55, 12);
+      hornGeo.rotateX(Math.PI / 2);
+      const hornR = new THREE.Mesh(hornGeo, metalMat);
+      hornR.position.set(0.9, 3.22, 4.25);
+      truck.add(hornR);
+      const hornL = hornR.clone();
+      hornL.position.x = -0.9;
+      truck.add(hornL);
+
+      // --- بدنه عقب / اتاق آتش‌نشانی (Z: -5.0 تا +2.4) ---
+      const bodyLen = 7.4;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.55, bodyLen), redPaint);
+      body.position.set(0, 1.85, -1.3);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      truck.add(body);
+
+      // صفحه آلومینیومی سقف بدنه
+      const roofPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.74, bodyLen - 0.1),
+        new THREE.MeshStandardMaterial({ map: createTreadplateTexture(), roughness: 0.5, metalness: 0.65 })
+      );
+      roofPlate.rotation.x = -Math.PI / 2;
+      roofPlate.position.set(0, 3.13, -1.3);
+      truck.add(roofPlate);
+
+      // نوار قرمز مرکزی روی سقف
+      const redRoofStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.15, bodyLen - 0.4), redPaint);
+      redRoofStrip.rotation.x = -Math.PI / 2;
+      redRoofStrip.position.set(0, 3.135, -1.3);
+      truck.add(redRoofStrip);
+
+      // نرده‌های کناری سقف
+      const railGeo = new THREE.BoxGeometry(0.05, 0.16, bodyLen - 0.3);
+      const railR = new THREE.Mesh(railGeo, metalMat);
+      railR.position.set(1.34, 3.22, -1.3);
+      truck.add(railR);
+      const railL = railR.clone();
+      railL.position.x = -1.34;
+      truck.add(railL);
+
+      // کرکره‌های کناری بدنه (چپ و راست)
+      const shutterMat = new THREE.MeshStandardMaterial({ map: createShutterTexture(), roughness: 0.45, metalness: 0.5 });
+      const shutterPositions = [1.0, -0.8, -3.5];
+      shutterPositions.forEach((zPos) => {
+        const shGeo = new THREE.PlaneGeometry(1.55, 1.65);
+        const sR = new THREE.Mesh(shGeo, shutterMat);
+        sR.rotation.y = Math.PI / 2;
+        sR.position.set(1.405, 1.92, zPos);
+        truck.add(sR);
+
+        const sL = sR.clone();
+        sL.rotation.y = -Math.PI / 2;
+        sL.position.x = -1.405;
+        truck.add(sL);
+      });
+
+      // نوار شبرنگ زرد و قرمز در پشت کامیون (دقیقاً روی Z = -5.0)
+      const rearPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8, 2.55),
+        new THREE.MeshStandardMaterial({ map: createRearStripeTexture(), roughness: 0.4 })
+      );
+      rearPanel.rotation.y = Math.PI;
+      rearPanel.position.set(0, 1.85, -5.005);
+      truck.add(rearPanel);
+
+      // کرکره وسط عقب
+      const rearShutter = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.7), shutterMat);
+      rearShutter.rotation.y = Math.PI;
+      rearShutter.position.set(0, 1.92, -5.01);
+      truck.add(rearShutter);
+
+      // پلاک عقب
+      const rearPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.62, 0.15),
+        new THREE.MeshStandardMaterial({ map: createPlateTexture(), roughness: 0.4 })
+      );
+      rearPlate.rotation.y = Math.PI;
+      rearPlate.position.set(0, 0.85, -5.012);
+      truck.add(rearPlate);
+
+      // سپر استیل عقب
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.76, 0.18, 0.16), metalMat);
+      rearBumper.position.set(0, 0.56, -4.96);
+      truck.add(rearBumper);
+
+      // --- تجهیزات سقف مطابق تصویر عمودی ---
+      // مانیتور / توپ آب‌پاش قرمز در عقب (-3.5 Z)
+      const cannonGroup = new THREE.Group();
+      const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.25, 16), redPaint);
+      cannonGroup.add(cBase);
+      const cStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.72, 12), redPaint);
+      cStem.position.y = 0.45;
+      cannonGroup.add(cStem);
+      const cNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.75, 12), redPaint);
+      cNozzle.rotation.x = Math.PI / 2 - 0.3;
+      cNozzle.position.set(0, 0.85, -0.2);
+      cannonGroup.add(cNozzle);
+      // دسته‌های دوطرفه مانیتور
+      const handleGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.85, 8);
+      const h1 = new THREE.Mesh(handleGeo, redPaint);
+      h1.rotation.z = 0.35;
+      h1.position.set(0.28, 1.1, 0);
+      cannonGroup.add(h1);
+      const h2 = h1.clone();
+      h2.rotation.z = -0.35;
+      h2.position.x = -0.28;
+      cannonGroup.add(h2);
+      cannonGroup.position.set(0, 3.18, -3.5);
+      truck.add(cannonGroup);
+
+      // قرقره شیلنگ قرمز در جلوی بدنه (+1.2 Z)
+      const reelGroup = new THREE.Group();
+      const reelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.52, 20);
+      reelGeo.rotateZ(Math.PI / 2);
+      const reel = new THREE.Mesh(reelGeo, redPaint);
+      reel.position.y = 0.42;
+      reel.castShadow = true;
+      reelGroup.add(reel);
+      reelGroup.position.set(0, 3.13, 1.2);
+      truck.add(reelGroup);
+
+      // نردبان آلومینیومی سمت راست سقف (+X)
+      const ladderGroup = new THREE.Group();
+      const ladLen = 4.6;
+      const railL1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, ladLen), metalMat);
+      railL1.position.set(-0.24, 0.08, 0);
+      ladderGroup.add(railL1);
+      const railL2 = railL1.clone();
+      railL2.position.x = 0.24;
+      ladderGroup.add(railL2);
+      for (let z = -ladLen / 2 + 0.25; z < ladLen / 2; z += 0.35) {
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.04), metalMat);
+        rung.position.set(0, 0.08, z);
+        ladderGroup.add(rung);
+      }
+      ladderGroup.position.set(0.86, 3.14, -1.3);
+      truck.add(ladderGroup);
+
+      // جعبه ابزار آلومینیومی سمت چپ سقف (-X)
+      const toolbox = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 2.3), metalMat);
+      toolbox.position.set(-0.92, 3.34, -0.5);
+      toolbox.castShadow = true;
+      truck.add(toolbox);
+
+      // --- چرخ‌ها (۲ محور: جلو Z=+3.2، عقب Z=-2.8) ---
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.35, metalness: 0.8 });
+
+      function addWheel(x, z) {
+        const wGroup = new THREE.Group();
+        const tireGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.36, 24);
+        tireGeo.rotateZ(Math.PI / 2);
+        const tire = new THREE.Mesh(tireGeo, tireMat);
+        tire.castShadow = true;
+        tire.receiveShadow = true;
+        wGroup.add(tire);
+
+        const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.38, 16);
+        rimGeo.rotateZ(Math.PI / 2);
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        wGroup.add(rim);
+
+        wGroup.position.set(x, 0.52, z);
+        truck.add(wGroup);
+      }
+
+      addWheel(1.22, 3.2);
+      addWheel(-1.22, 3.2);
+      addWheel(1.22, -2.8);
+      addWheel(-1.22, -2.8);
+
+      // شاسی زیرین
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.35, 9.2), blackTrim);
+      chassis.position.set(0, 0.65, -0.2);
+      truck.add(chassis);
+
+      scene.add(truck);
+    }
+
+    /**
+     * ساخت جدول‌ها، درخت، سطل زباله و لوله‌های صنعتی مطابق ابعاد کاربر
+     */
+    function buildCurbsAndProps() {
+      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.7 });
+      const blackMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.7 });
+      const pipeMat = new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.35, metalness: 0.35 });
+
+      // 1. جدول زرد و مشکی سمت راست (+X) با فاصله 1.20 متر از دیواره راست کامیون (X=+1.4 + 1.2 = +2.6)
+      const curbGroup1 = new THREE.Group();
+      const segCount = 6;
+      const segLen = 0.75;
+      for (let i = 0; i < segCount; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.BoxGeometry(segLen, 0.24, 0.28),
+          i % 2 === 0 ? yellowMat : blackMat
+        );
+        seg.position.set(2.6 + i * segLen + segLen / 2, 0.12, 2.0);
+        seg.castShadow = true;
+        seg.receiveShadow = true;
+        curbGroup1.add(seg);
+      }
+      scene.add(curbGroup1);
+
+      // 2. جدول زرد و سفید پایینی (جلوی راست) با دهانه بدون جدول 4.80 متر از جدول بالا
+      const curbGroup2 = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.24, segLen),
+          i % 2 === 0 ? yellowMat : whiteMat
+        );
+        seg.position.set(2.6, 0.12, 6.8 + i * segLen + segLen / 2);
+        seg.castShadow = true;
+        seg.receiveShadow = true;
+        curbGroup2.add(seg);
+      }
+      scene.add(curbGroup2);
+
+      // 3. درخت چندساقه سمت راست (+X) پشت جدول زرد و مشکی
+      const treeGroup = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.9 });
+      const leafColors = [0x3d6b2c, 0x4c8035, 0x2f5422, 0x588c3b];
+
+      const trunks = [
+        { x: 0, z: 0, h: 2.3, rx: 0.08, rz: 0.05 },
+        { x: 0.25, z: -0.2, h: 2.6, rx: -0.06, rz: -0.1 },
+        { x: -0.2, z: 0.15, h: 1.9, rx: 0.12, rz: 0.1 }
+      ];
+      trunks.forEach((t) => {
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, t.h, 8), trunkMat);
+        tr.position.set(t.x, t.h / 2, t.z);
+        tr.rotation.set(t.rx, 0, t.rz);
+        tr.castShadow = true;
+        treeGroup.add(tr);
+      });
+
+      // شاخ و برگ با کره‌های ارگانیک
+      const foliagePos = [
+        [0, 2.7, 0, 1.05], [0.75, 2.9, -0.3, 0.95], [-0.65, 2.4, 0.25, 0.9],
+        [0.4, 3.6, 0.1, 0.85], [-0.35, 3.3, -0.45, 0.88], [0.95, 2.2, 0.4, 0.72],
+        [0.15, 2.2, -0.85, 0.78]
+      ];
+      foliagePos.forEach((f, idx) => {
+        const leafMat = new THREE.MeshStandardMaterial({
+          color: leafColors[idx % leafColors.length],
+          roughness: 0.85
+        });
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(f[3], 1), leafMat);
+        bush.position.set(f[0], f[1], f[2]);
+        bush.castShadow = true;
+        bush.receiveShadow = true;
+        treeGroup.add(bush);
+      });
+      treeGroup.position.set(3.6, 0, -0.5);
+      scene.add(treeGroup);
+
+      // 4. سطل زباله (بشکه سفید سمت چپ -X) در فاصله 3.60 متر از دیواره چپ کامیون (X = -1.4 - 3.6 = -5.0)
+      const binGroup = new THREE.Group();
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.95, 20),
+        new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.45, metalness: 0.3 })
+      );
+      barrel.position.y = 0.475;
+      barrel.castShadow = true;
+      barrel.receiveShadow = true;
+      binGroup.add(barrel);
+
+      // کیسه/دهانه تیره داخل سطل
+      const binTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.34, 0.34, 0.08, 20),
+        new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 })
+      );
+      binTop.position.y = 0.96;
+      binGroup.add(binTop);
+
+      // پایه ساده کنار سطل
+      const standPost = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 1.05, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.7 })
+      );
+      standPost.position.set(0.4, 0.525, 0);
+      standPost.castShadow = true;
+      binGroup.add(standPost);
+
+      binGroup.position.set(-5.0, 0, 3.2);
+      scene.add(binGroup);
+
+      // 5. لوله خمیده سفید جلویی در فاصله 4.20 متر جلوی سپر کامیون (Z = 5.0 + 4.2 = 9.2)
+      const bentPipeGroup = new THREE.Group();
+      const frontRun = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 6.2, 16), pipeMat);
+      frontRun.rotation.z = Math.PI / 2;
+      frontRun.position.set(-1.8, 0.38, 9.2);
+      frontRun.castShadow = true;
+      bentPipeGroup.add(frontRun);
+
+      // زانویی ۹۰ درجه و امتداد به سمت جلو
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 16), pipeMat);
+      elbow.position.set(1.3, 0.38, 9.2);
+      bentPipeGroup.add(elbow);
+
+      const frontStub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 16), pipeMat);
+      frontStub.rotation.x = Math.PI / 2;
+      frontStub.position.set(1.3, 0.38, 10.3);
+      frontStub.castShadow = true;
+      bentPipeGroup.add(frontStub);
+
+      scene.add(bentPipeGroup);
+
+      // 6. خط لوله سفید کناری (سمت چپ -X) در فاصله 5.60 متر از دیواره چپ کامیون (X = -1.4 - 5.6 = -7.0)
+      const sidePipe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 18, 14), pipeMat);
+      sidePipe1.rotation.x = Math.PI / 2;
+      sidePipe1.position.set(-7.0, 0.65, -0.5);
+      sidePipe1.castShadow = true;
+      scene.add(sidePipe1);
+
+      const sidePipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 18, 14), pipeMat);
+      sidePipe2.rotation.x = Math.PI / 2;
+      sidePipe2.position.set(-7.45, 0.55, -0.5);
+      sidePipe2.castShadow = true;
+      scene.add(sidePipe2);
+
+      // پایه‌های فلزی زیر لوله کناری
+      for (let z = -7; z <= 6; z += 4.2) {
+        const sup = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.6, 0.14), new THREE.MeshStandardMaterial({ color: 0x9ca3af }));
+        sup.position.set(-7.22, 0.3, z);
+        sup.castShadow = true;
+        scene.add(sup);
+      }
+    }
+
+    /**
+     * ایجاد خطوط اندازه‌گذاری سه‌بعدی و برچسب‌های دوبعدی شناور
+     */
+    function buildDimensions() {
+      dimensionGroup = new THREE.Group();
+      scene.add(dimensionGroup);
+
+      const specs = [
+        {
+          start: new THREE.Vector3(-1.4, 3.65, -5.0),
+          end: new THREE.Vector3(1.4, 3.65, -5.0),
+          color: 0xfacc15,
+          label: 'Truck Width<br><strong>2.80 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(-2.1, 0.25, -5.0),
+          end: new THREE.Vector3(-2.1, 0.25, 5.0),
+          color: 0xfacc15,
+          label: 'Truck Length<br><strong>10.00 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(1.4, 0.3, 2.0),
+          end: new THREE.Vector3(2.6, 0.3, 2.0),
+          color: 0x38bdf8,
+          label: 'Distance to Curb (Right)<br><strong>1.20 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(2.6, 0.3, 2.0),
+          end: new THREE.Vector3(2.6, 0.3, 6.8),
+          color: 0xfb923c,
+          label: 'Open Gap (No Curb)<br><strong>4.80 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(0, 0.35, 5.0),
+          end: new THREE.Vector3(0, 0.35, 9.2),
+          color: 0x34d399,
+          label: 'Distance to Front Bent Pipe<br><strong>4.20 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(-1.4, 0.45, 3.2),
+          end: new THREE.Vector3(-5.0, 0.45, 3.2),
+          color: 0xc084fc,
+          label: 'Distance to Trash Can (Left)<br><strong>3.60 m</strong>'
+        },
+        {
+          start: new THREE.Vector3(-1.4, 0.65, -2.0),
+          end: new THREE.Vector3(-7.0, 0.65, -2.0),
+          color: 0xf43f5e,
+          label: 'Distance to Side Pipeline (Left)<br><strong>5.60 m</strong>'
+        }
+      ];
+
+      const labelsContainer = document.getElementById('labels-container');
+
+      specs.forEach((item) => {
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([item.start, item.end]);
+        const lineMat = new THREE.LineBasicMaterial({ color: item.color, linewidth: 2 });
+        const line = new THREE.Line(lineGeo, lineMat);
+        dimensionGroup.add(line);
+
+        // نشانگرهای کوچک دو سر خط
+        const dotGeo = new THREE.SphereGeometry(0.11, 10, 10);
+        const dotMat = new THREE.MeshBasicMaterial({ color: item.color });
+        const d1 = new THREE.Mesh(dotGeo, dotMat);
+        d1.position.copy(item.start);
+        dimensionGroup.add(d1);
+        const d2 = new THREE.Mesh(dotGeo, dotMat);
+        d2.position.copy(item.end);
+        dimensionGroup.add(d2);
+
+        // ساخت برچسب HTML شناور
+        const labelEl = document.createElement('div');
+        labelEl.className = 'dim-label';
+        labelEl.innerHTML = item.label;
+        labelsContainer.appendChild(labelEl);
+
+        const mid = new THREE.Vector3().addVectors(item.start, item.end).multiplyScalar(0.5);
+        mid.y += 0.35;
+
+        dimensionItems.push({ el: labelEl, pos: mid });
+      });
+    }
+
+    /**
+     * بروزرسانی موقعیت برچسب‌های دوبعدی روی صفحه
+     */
+    function updateDimensionLabels() {
+      const container = document.getElementById('canvas-container');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      dimensionItems.forEach((item) => {
+        if (!showDimensions) {
+          item.el.classList.add('hidden-label');
+          return;
+        }
+        const projected = item.pos.clone().project(camera);
+        if (projected.z > 1) {
+          item.el.classList.add('hidden-label');
+        } else {
+          item.el.classList.remove('hidden-label');
+          const x = (projected.x * 0.5 + 0.5) * w;
+          const y = (-projected.y * 0.5 + 0.5) * h;
+          item.el.style.left = `${x}px`;
+          item.el.style.top = `${y}px`;
+        }
+      });
+    }
+
+    /**
+     * اتصال دکمه‌های زاویه دوربین و نمایش خطوط اندازه
+     */
+    function bindUI() {
+      const views = {
+        perspective: { pos: new THREE.Vector3(14, 11, 15), look: new THREE.Vector3(0, 1.2, 1.0) },
+        top: { pos: new THREE.Vector3(0, 26, 1.01), look: new THREE.Vector3(0, 0, 1.0) },
+        front: { pos: new THREE.Vector3(0, 2.6, 16), look: new THREE.Vector3(0, 1.5, 2.0) },
+        side: { pos: new THREE.Vector3(18, 3.2, 0.5), look: new THREE.Vector3(0, 1.5, 0.5) },
+        back: { pos: new THREE.Vector3(0, 3.2, -16), look: new THREE.Vector3(0, 1.5, 0) }
+      };
+
+      const buttons = document.querySelectorAll('.cam-btn');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          buttons.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const v = views[btn.dataset.view];
+          cameraTargetPos = v.pos.clone();
+          cameraTargetLook = v.look.clone();
+        });
+      });
+
+      const resetBtn = document.getElementById('reset-view');
+      resetBtn.addEventListener('click', () => {
+        buttons.forEach((b) => b.classList.remove('active'));
+        const perspBtn = document.querySelector('.cam-btn[data-view="perspective"]');
+        if (perspBtn) perspBtn.classList.add('active');
+        cameraTargetPos = views.perspective.pos.clone();
+        cameraTargetLook = views.perspective.look.clone();
+      });
+
+      const toggleBtn = document.getElementById('toggle-dims');
+      const indicator = document.getElementById('dim-indicator');
+      toggleBtn.addEventListener('click', () => {
+        showDimensions = !showDimensions;
+        dimensionGroup.visible = showDimensions;
+        toggleBtn.querySelector('span:last-child').textContent = showDimensions
+          ? 'Dimensions: ON'
+          : 'Dimensions: OFF';
+        indicator.className = showDimensions
+          ? 'w-2 h-2 rounded-full bg-yellow-400'
+          : 'w-2 h-2 rounded-full bg-gray-500';
+      });
+    }
+
+    /**
+     * تنظیم اندازه صفحه هنگام Resize
+     */
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    /**
+     * حلقه رندر اصلی
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (cameraTargetPos && cameraTargetLook) {
+        camera.position.lerp(cameraTargetPos, 0.08);
+        controls.target.lerp(cameraTargetLook, 0.08);
+        if (
+          camera.position.distanceTo(cameraTargetPos) < 0.05 &&
+          controls.target.distanceTo(cameraTargetLook) < 0.05
+        ) {
+          cameraTargetPos = null;
+          cameraTargetLook = null;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      updateDimensionLabels();
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
